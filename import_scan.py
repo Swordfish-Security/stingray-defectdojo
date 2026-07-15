@@ -39,21 +39,28 @@ def get_scan(import_scan_id):
     dast_json = stingray.download_scan_json_result(import_scan_id).json()
     dast_issues = dast_json['defects']
     for issue in dast_issues:
+        # All required data (project issue id, CWE) is taken directly from the JSON report:
+        # requesting /dast_issues/{id}/ by the id parsed from the defect name is not reliable,
+        # because since Stingray release 2026.6 the STG-... number in the name is the project
+        # issue id (same as in the UI), not the internal dast issue id.
+        # Fallback for older Stingray versions where the report has no 'project_issue_id'/'cwe'
+        # fields: use the id parsed from the defect name and an empty CWE list.
         issue_id = issue['name'].split('.')[0].replace('STG-', '')
-        issue_info = stingray.get_issue_info(issue_id).json()
-        issue_link = f"{url.replace('rest', '')}scans/{import_scan_id}/defects?defect={issue_id}"
+        project_issue_id = issue.get('project_issue_id', issue_id)
+        cwe_list = issue.get('cwe') or []
+        issue_link = f"{url.replace('rest', '')}scans/{import_scan_id}/defects?defect={project_issue_id}"
         try:
             issue_data_for_dojo = {
-                "vuln_id_from_tool": f"{issue_info['project_issue']['id']}",
-                "cve": f"{issue['project_issue_id']}",
-                "cwe": make_num(issue_info['project_issue']['type']['cwe'][0]) if issue_info['project_issue']['type']['cwe'] else 0,
+                "vuln_id_from_tool": f"{project_issue_id}",
+                "cve": f"{project_issue_id}",
+                "cwe": make_num(cwe_list[0]) if cwe_list else 0,
                 "title": f"{issue['name'].split(' ', 1)[1][:50]}",
                 "description": f"{issue['name']}\n\n{issue['description']}\n"
                                f"\n{get_localization(issue_data_keys, issue['details'][0])}\n",
                 "severity": f"{severity[issue['severity']]}",
                 "mitigation": f"{issue['requirement']}",
                 "references": f"{issue_link}\n\n{issue['recommendations']}\n\n"
-                              f"CWE list:{'  '.join(map(str, issue_info['project_issue']['type']['cwe']))}"
+                              f"CWE list:{'  '.join(map(str, cwe_list))}"
             }
             dast_info['findings'].append(issue_data_for_dojo)
         except ValueError:
