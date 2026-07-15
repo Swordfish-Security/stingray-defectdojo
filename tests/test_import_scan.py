@@ -74,8 +74,11 @@ def test_get_scan_new_report_format(use_stingray):
     assert finding['title'] == 'Insecure Data Storage'
     assert finding['severity'] == 'High'
     assert finding['mitigation'] == 'Encrypt sensitive data at rest.'
-    assert 'STG-777. Insecure Data Storage' in finding['description']
+    assert 'Sensitive data is stored unencrypted.' in finding['description']
     assert 'File path: /data/app/db.sqlite' in finding['description']
+    # defect name with the STG-... id must not leak into description:
+    # DefectDojo hashes description for deduplication (see PR #4)
+    assert 'STG-777' not in finding['description']
     assert 'https://saas.stingray.example/scans/14005/defects?defect=777' in finding['references']
     assert 'CWE list:CWE-312  CWE-200' in finding['references']
 
